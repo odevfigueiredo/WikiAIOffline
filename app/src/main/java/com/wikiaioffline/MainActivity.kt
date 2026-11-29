@@ -3,6 +3,7 @@ package com.wikiaioffline
 import android.os.Bundle
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,12 +36,15 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -67,7 +73,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,12 +87,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModelProvider
 import kotlin.math.roundToInt
 
-private val Ink = Color(0xFF101219)
-private val Panel = Color(0xFF1A1D27)
-private val TextMain = Color(0xFFF4F1F0)
-private val Muted = Color(0xFFB6BBC8)
-private val Accent = Color(0xFFFF777E)
-private val Good = Color(0xFF98D8B2)
+private val Ink = Color(0xFF0B1420)
+private val Panel = Color(0xFF142332)
+private val TextMain = Color(0xFFF1F7FA)
+private val Muted = Color(0xFFA9C0CD)
+private val Accent = Color(0xFF9AF2DA)
+private val Good = Color(0xFF9AF2DA)
+private val Problem = Color(0xFFFFADB4)
+private val Border = Color(0xFF284354)
 
 private class OpenLocalDocument : ActivityResultContracts.OpenDocument() {
     override fun createIntent(context: Context, input: Array<String>): Intent =
@@ -90,6 +103,11 @@ private class OpenLocalDocument : ActivityResultContracts.OpenDocument() {
 
 private class OpenLocalDocuments : ActivityResultContracts.OpenMultipleDocuments() {
     override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
+
+private class OpenLocalTree : ActivityResultContracts.OpenDocumentTree() {
+    override fun createIntent(context: Context, input: android.net.Uri?): Intent =
         super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
 }
 
@@ -108,8 +126,9 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Accent, onPrimary = Color(0xFF25070E), background = Ink,
-                    surface = Panel, onSurface = TextMain, onSurfaceVariant = Muted
+                    primary = Accent, onPrimary = Color(0xFF092B27), background = Ink, onBackground = TextMain,
+                    surface = Panel, onSurface = TextMain, onSurfaceVariant = Muted,
+                    surfaceVariant = Color(0xFF1C3343), outline = Border, error = Problem
                 )
             ) {
                 WikiApp(wiki)
@@ -127,12 +146,16 @@ class MainActivity : ComponentActivity() {
 private fun WikiApp(wiki: WikiViewModel) {
     var question by rememberSaveable { mutableStateOf("") }
     var showLibrary by rememberSaveable { mutableStateOf(false) }
+    var showNetworkFolder by remember { mutableStateOf(false) }
     var showLan by rememberSaveable { mutableStateOf(false) }
     var showImages by rememberSaveable { mutableStateOf(false) }
     var imageTarget by remember { mutableStateOf<WikiImageTarget?>(null) }
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
     val openZims = rememberLauncherForActivityResult(remember { OpenLocalDocuments() }) {
         wiki.addLibraries(it)
+    }
+    val openFolder = rememberLauncherForActivityResult(remember { OpenLocalTree() }) {
+        if (it != null) wiki.addFolder(it)
     }
     val selectModel = rememberLauncherForActivityResult(remember { OpenLocalDocument() }) {
         if (it != null) wiki.chooseModel(it)
@@ -160,7 +183,8 @@ private fun WikiApp(wiki: WikiViewModel) {
                 Icon(Icons.Filled.AutoStories, null, tint = Accent, modifier = Modifier.size(24.dp))
                 Column(Modifier.weight(1f)) {
                     Text("WikiAI Offline", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("IA offline integrada", style = MaterialTheme.typography.labelMedium, color = Good)
+                    Text(if (wiki.lanEndpoint == null) "IA no dispositivo" else "Painel em rede ativo",
+                        style = MaterialTheme.typography.labelMedium, color = Good)
                 }
                 IconButton(onClick = { showLibrary = true }) {
                     Icon(Icons.Filled.FolderOpen, "Gerenciar acervo", tint = Accent)
@@ -179,7 +203,7 @@ private fun WikiApp(wiki: WikiViewModel) {
                     Icon(Icons.Filled.Delete, "Limpar histórico")
                 }
             }
-            HorizontalDivider(color = Color(0xFF2E3240))
+            HorizontalDivider(color = Border)
             if (currentBook != null) {
                 Surface(
                     onClick = { showLibrary = true },
@@ -205,16 +229,16 @@ private fun WikiApp(wiki: WikiViewModel) {
                 }
             } else if (visibleMessages.isNotEmpty()) {
                 Button(
-                    onClick = { openZims.launch(arrayOf("*/*")) },
+                    onClick = { showLibrary = true },
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     enabled = work == null
-                ) { Text("Abrir arquivo ZIM") }
+                ) { Text("Adicionar acervos") }
             }
             if (wiki.historyUnreadable) {
                 Text(
                     "O histórico salvo não pôde ser lido. Use a lixeira para voltar a gravar conversas.",
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Accent,
+                    color = Problem,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -223,7 +247,7 @@ private fun WikiApp(wiki: WikiViewModel) {
                     Modifier.fillMaxWidth().background(Panel).padding(start = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(notice, Modifier.weight(1f), color = Accent, style = MaterialTheme.typography.bodySmall)
+                    Text(notice, Modifier.weight(1f), color = Problem, style = MaterialTheme.typography.bodySmall)
                     IconButton(onClick = wiki::dismissNotice) { Icon(Icons.Filled.Close, "Fechar aviso") }
                 }
             }
@@ -234,7 +258,7 @@ private fun WikiApp(wiki: WikiViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Filled.AutoStories, null, tint = Accent, modifier = Modifier.size(46.dp))
+                        LibraryArtwork()
                         if (hasZim) {
                             Text("Seu acervo está pronto", style = MaterialTheme.typography.headlineSmall)
                             Text(
@@ -242,14 +266,14 @@ private fun WikiApp(wiki: WikiViewModel) {
                                 color = Muted
                             )
                         } else {
-                            Text("Abra seu acervo offline", style = MaterialTheme.typography.headlineSmall)
+                            Text("Monte seu acervo offline", style = MaterialTheme.typography.headlineSmall)
                             Text(
                                 if (books.isNotEmpty()) "Ative os acervos em inglês ou abra um ZIM em português."
-                                else "Escolha um arquivo .zim do aparelho. Se o Android exigir, o app fará uma cópia local.",
-                                color = Muted
+                                else "Adicione arquivos ZIM, uma pasta do Android ou uma pasta compartilhada na rede.",
+                                color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
-                            Button(onClick = { openZims.launch(arrayOf("*/*")) }, enabled = work == null) {
-                                Text("Abrir arquivo ZIM")
+                            Button(onClick = { showLibrary = true }, enabled = work == null) {
+                                Text("Adicionar acervos")
                             }
                         }
                     }
@@ -318,12 +342,20 @@ private fun WikiApp(wiki: WikiViewModel) {
             wiki = wiki,
             onClose = { showLibrary = false },
             openZim = {
-                showLibrary = false
                 openZims.launch(arrayOf("*/*"))
             },
+            openFolder = { openFolder.launch(null) },
+            openNetwork = { showLibrary = false; showNetworkFolder = true },
             openModel = { selectModel.launch(arrayOf("*/*")) },
             confirm = { confirm = it }
         )
+    }
+    if (showNetworkFolder) {
+        NetworkZimDialog(onClose = { showNetworkFolder = false; showLibrary = true }) { location, entries ->
+            showNetworkFolder = false
+            showLibrary = true
+            wiki.addNetworkLibraries(location, entries)
+        }
     }
     if (showLan) LanAccessDialog(wiki, onClose = { showLan = false })
     if (showImages) {
@@ -334,7 +366,7 @@ private fun WikiApp(wiki: WikiViewModel) {
         )
     }
     wiki.article?.let { preview ->
-        ArticleDialog(preview, onImage = { imageTarget = WikiImageTarget.Archive(it) }, onClose = wiki::closeArticle)
+        ArticleDialog(wiki, preview, onImage = { imageTarget = WikiImageTarget.Archive(it) }, onClose = wiki::closeArticle)
     }
     imageTarget?.let { target ->
         WikiImagePreviewDialog(wiki, target, onOpenArticle = { source ->
@@ -359,10 +391,46 @@ private fun WikiApp(wiki: WikiViewModel) {
 private data class Confirmation(val title: String, val message: String, val action: () -> Unit)
 
 @Composable
+private fun LibraryArtwork() {
+    val assets = LocalContext.current.assets
+    val artwork = remember(assets) {
+        assets.open("lan/library-art.webp").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = Panel) {
+        Box(Modifier.fillMaxWidth().height(118.dp)) {
+            artwork?.let {
+                Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    alignment = Alignment.CenterEnd)
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel, Color.Transparent))))
+            Icon(Icons.Filled.AutoStories, null, Modifier.align(Alignment.CenterStart).padding(start = 22.dp).size(32.dp),
+                tint = Accent)
+        }
+    }
+}
+
+@Composable
+private fun ImportChoice(icon: ImageVector, title: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Accent)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        }
+    }
+}
+
+@Composable
 private fun LibraryDialog(
     wiki: WikiViewModel,
     onClose: () -> Unit,
     openZim: () -> Unit,
+    openFolder: () -> Unit,
+    openNetwork: () -> Unit,
     openModel: () -> Unit,
     confirm: (Confirmation) -> Unit
 ) {
@@ -372,17 +440,22 @@ private fun LibraryDialog(
         Surface(shape = RoundedCornerShape(22.dp), color = Panel) {
             Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Acervo offline", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text("Acervo offline", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Fechar acervo") }
                 }
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Arquivos ZIM", fontWeight = FontWeight.SemiBold)
-                    Button(onClick = openZim, enabled = idle) {
-                        Text("Abrir arquivo ZIM")
-                    }
+                    Text("Adicionar acervos", style = MaterialTheme.typography.titleMedium)
+                    ImportChoice(Icons.AutoMirrored.Filled.InsertDriveFile, "Arquivos ZIM", "Escolha um ou mais arquivos.", idle, openZim)
+                    ImportChoice(Icons.Filled.FolderCopy, "Pasta do Android", "Adicione todos os ZIMs da pasta.", idle, openFolder)
+                    ImportChoice(Icons.Filled.Dns, "Pasta da rede", "Conecte a um computador ou NAS por IP.", idle, openNetwork)
+                    wiki.importSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Accent) }
+                    HorizontalDivider(color = Border, modifier = Modifier.padding(vertical = 4.dp))
+                    val libraryCount = wiki.libraries.size
+                    Text(if (libraryCount == 1) "1 acervo no catálogo" else "$libraryCount acervos no catálogo",
+                        style = MaterialTheme.typography.titleSmall)
                     for (book in wiki.libraries) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -395,6 +468,7 @@ private fun LibraryDialog(
                                 }
                                 val status = when {
                                     !book.available -> "Indisponível"
+                                    book.fromNetwork -> "Cópia da rede"
                                     book.localCopy -> "Cópia no aplicativo"
                                     else -> "Arquivo original"
                                 }
@@ -402,7 +476,7 @@ private fun LibraryDialog(
                                     listOfNotNull(
                                         OfflineBilingualSearch.languageName(book.language.tag), book.edition, book.date, status
                                     ).joinToString(" · "),
-                                    color = if (book.available) Good else Accent,
+                                    color = if (book.available) Good else Problem,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -465,7 +539,7 @@ private fun LibraryDialog(
                         }
                     }
                 }
-                wiki.notice?.let { Text(it, color = Accent, style = MaterialTheme.typography.bodySmall) }
+                wiki.notice?.let { Text(it, color = Problem, style = MaterialTheme.typography.bodySmall) }
                 wiki.operation?.let { work ->
                     Text(work.label, color = Muted, style = MaterialTheme.typography.bodySmall)
                     WorkProgress(work, Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -481,7 +555,7 @@ private fun ChatBubble(message: ChatMessage, openSource: (ArticleEvidence) -> Un
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         Surface(
             Modifier.fillMaxWidth(if (message.mine) 0.87f else 1f),
-            color = if (message.mine) Color(0xFF4D242E) else Panel,
+            color = if (message.mine) Color(0xFF193C46) else Panel,
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -506,7 +580,7 @@ private fun ChatBubble(message: ChatMessage, openSource: (ArticleEvidence) -> Un
 }
 
 @Composable
-private fun ArticleDialog(preview: ArticlePreview, onImage: (ZimImage) -> Unit, onClose: () -> Unit) {
+private fun ArticleDialog(wiki: WikiViewModel, preview: ArticlePreview, onImage: (ZimImage) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(preview.source.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
@@ -534,7 +608,14 @@ private fun ArticleDialog(preview: ArticlePreview, onImage: (ZimImage) -> Unit, 
                 if (preview.images.isNotEmpty()) {
                     item { Text("Imagens da fonte", style = MaterialTheme.typography.titleSmall) }
                     items(preview.images) { image ->
-                        TextButton(onClick = { onImage(image) }) { Text(image.title) }
+                        Surface(onClick = { onImage(image) }, shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WikiImageThumbnail(wiki, image, Modifier.size(64.dp))
+                                Text(image.title, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }

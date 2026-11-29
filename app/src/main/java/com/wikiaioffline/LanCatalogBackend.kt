@@ -24,7 +24,8 @@ internal class LanCatalogBackend(
                     .put("edition", book.edition ?: JSONObject.NULL)
                     .put("date", book.date ?: JSONObject.NULL)
                     .put("available", book.available)
-                    .put("localCopy", book.localCopy))
+                    .put("localCopy", book.localCopy)
+                    .put("fromNetwork", book.fromNetwork))
             }
         })
 

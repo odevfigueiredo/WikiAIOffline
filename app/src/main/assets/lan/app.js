@@ -5,6 +5,8 @@ const pairScreen = byId("pair-screen");
 const workspace = byId("workspace");
 const pairCode = byId("pair-code");
 const pairSubmit = byId("pair-submit");
+const catalogFilter = byId("catalog-filter");
+const catalogFilterField = byId("catalog-filter-field");
 const searchQuery = byId("search-query");
 const searchSubmit = byId("search-submit");
 const generateAnswer = byId("generate-answer");
@@ -24,6 +26,8 @@ const networkError = "O WikiAI Offline está indisponível. Confira a conexão e
 
 let session = null;
 let catalogVersion = 0;
+let catalogLibraries = [];
+let searchVersion = 0;
 let articleVersion = 0;
 let imageSearchVersion = 0;
 let imageSessionCheck = null;
@@ -37,10 +41,11 @@ function node(tag, className, content = "") {
   return element;
 }
 
-function setStatus(id, message = "", error = false) {
+function setStatus(id, message = "", error = false, pending = false) {
   const target = byId(id);
   target.textContent = message;
   target.dataset.error = String(error);
+  target.dataset.pending = String(pending);
 }
 
 function textValue(value) {
@@ -89,6 +94,7 @@ async function request(path, { body, scope = session } = {}) {
     throw new DOMException("Sessão encerrada", "AbortError");
   }
   const data = await response.json().catch(() => null);
+  if (scope?.signal.aborted) throw new DOMException("Sessão encerrada", "AbortError");
   if (!response.ok) {
     throw new Error(textValue(data?.error) || "A solicitação não foi concluída. Tente novamente.");
   }
@@ -113,7 +119,6 @@ function showPanel(name, focus = false) {
 function showPairing(message = "", focus = false) {
   session?.abort();
   session = null;
-  lastSearch = null;
   archiveToRemove = null;
   catalogVersion++;
   articleVersion++;
@@ -121,26 +126,25 @@ function showPairing(message = "", focus = false) {
   if (articleDialog.open) articleDialog.close();
   if (removeDialog.open) removeDialog.close();
   byId("catalog").replaceChildren();
-  byId("source-list").replaceChildren();
-  byId("answer-text").textContent = "";
+  catalogLibraries = [];
+  catalogFilter.value = "";
+  catalogFilterField.hidden = true;
+  byId("catalog-summary").textContent = "Carregando acervos…";
   byId("article-text").textContent = "";
   byId("article-title").textContent = "Fonte";
   clearArticleImages();
   byId("remove-message").textContent = "";
-  byId("search-notices").replaceChildren();
   byId("search-form").reset();
   byId("image-form").reset();
   clearImageResults();
   clearImagePreview();
-  byId("results-section").hidden = true;
-  searchSubmit.disabled = false;
-  generateAnswer.disabled = false;
+  clearTextSearch();
   removeConfirm.disabled = false;
   removeCancel.disabled = false;
-  byId("refresh-catalog").disabled = false;
+  byId("refresh-catalog").removeAttribute("aria-disabled");
   byId("logout").disabled = false;
+  setStatus("catalog-status");
   setStatus("workspace-status");
-  setStatus("search-status");
   workspace.hidden = true;
   pairScreen.hidden = false;
   pairCode.value = "";
@@ -173,7 +177,7 @@ byId("pair-form").addEventListener("submit", async (event) => {
     return;
   }
   pairSubmit.disabled = true;
-  setStatus("pair-status", "Conectando…");
+  setStatus("pair-status", "Conectando…", false, true);
   try {
     const data = await request("/api/pair", { body: { code: pairCode.value }, scope: null });
     if (data?.paired !== true) throw new Error("O aplicativo não confirmou o acesso.");
@@ -203,12 +207,29 @@ byId("logout").addEventListener("click", async (event) => {
   }
 });
 
-function renderCatalog(libraries) {
+function catalogSearchText(value) {
+  return textValue(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+}
+
+function renderCatalog() {
   const catalog = byId("catalog");
+  const total = catalogLibraries.length;
+  catalogFilterField.hidden = total === 0;
+  if (!total) catalogFilter.value = "";
+  const terms = catalogSearchText(catalogFilter.value).split(/\s+/).filter(Boolean);
+  const libraries = catalogLibraries.filter((archive) => {
+    const searchable = catalogSearchText([archive.title, archive.name, archive.description, languageLabel(archive.language), archive.edition].join(" "));
+    return terms.every((term) => searchable.includes(term));
+  });
   const count = libraries.length;
-  byId("catalog-summary").textContent = count === 1 ? "1 acervo no catálogo" : count + " acervos no catálogo";
+  const unavailable = libraries.filter((archive) => !archive.available).length;
+  const summary = terms.length ? count + " de " + total + (total === 1 ? " acervo" : " acervos")
+    : total === 1 ? "1 acervo no catálogo" : total + " acervos no catálogo";
+  byId("catalog-summary").textContent = unavailable
+    ? summary + " · " + unavailable + (unavailable === 1 ? " indisponível" : " indisponíveis")
+    : summary;
   if (!count) {
-    catalog.replaceChildren(node("p", "empty", "Nenhum acervo no catálogo."));
+    catalog.replaceChildren(node("p", "empty", total ? "Nenhum acervo corresponde ao filtro." : "Nenhum acervo no catálogo."));
     return;
   }
   const cards = libraries.map((archive) => {
@@ -232,7 +253,7 @@ function renderCatalog(libraries) {
     card.append(metadata);
     const footer = node("div", "archive-footer");
     const state = node("span", "archive-status", archive.available
-      ? (archive.localCopy ? "Cópia no aplicativo" : "Arquivo disponível")
+      ? (archive.fromNetwork ? "Cópia da rede" : archive.localCopy ? "Cópia no aplicativo" : "Arquivo disponível")
       : "Acervo indisponível");
     state.dataset.unavailable = String(!archive.available);
     footer.append(state);
@@ -255,12 +276,15 @@ async function refreshCatalog() {
   const button = byId("refresh-catalog");
   const catalog = byId("catalog");
   const summary = byId("catalog-summary");
-  button.disabled = true;
+  button.setAttribute("aria-disabled", "true");
   catalog.setAttribute("aria-busy", "true");
-  setStatus("catalog-status");
+  setStatus("catalog-status", "Atualizando acervos…", false, true);
   try {
     const data = await request("/api/catalog");
-    if (version === catalogVersion) renderCatalog(Array.isArray(data?.libraries) ? data.libraries : []);
+    if (version !== catalogVersion) return;
+    catalogLibraries = Array.isArray(data?.libraries) ? data.libraries.filter((archive) => archive && typeof archive === "object") : [];
+    renderCatalog();
+    setStatus("catalog-status");
   } catch (error) {
     if (version === catalogVersion && !isAbort(error)) {
       if (!catalog.hasChildNodes()) summary.textContent = "Catálogo indisponível";
@@ -268,12 +292,15 @@ async function refreshCatalog() {
     }
   } finally {
     if (version === catalogVersion) {
-      button.disabled = false;
+      button.removeAttribute("aria-disabled");
       catalog.setAttribute("aria-busy", "false");
     }
   }
 }
-byId("refresh-catalog").addEventListener("click", refreshCatalog);
+byId("refresh-catalog").addEventListener("click", (event) => {
+  if (event.currentTarget.getAttribute("aria-disabled") !== "true") void refreshCatalog();
+});
+catalogFilter.addEventListener("input", renderCatalog);
 
 function confirmRemoval(archive, title) {
   archiveToRemove = archive;
@@ -296,16 +323,13 @@ byId("remove-form").addEventListener("submit", async (event) => {
   if (!archiveToRemove || removeConfirm.disabled) return;
   removeConfirm.disabled = true;
   removeCancel.disabled = true;
-  setStatus("remove-status", "Removendo acervo…");
+  setStatus("remove-status", "Removendo acervo…", false, true);
   try {
     const result = await request("/api/libraries/remove", { body: { id: archiveToRemove.id } });
     removeDialog.close();
     byId("catalog-heading").setAttribute("tabindex", "-1");
     byId("catalog-heading").focus();
-    lastSearch = null;
-    byId("results-section").hidden = true;
-    byId("source-list").replaceChildren();
-    setStatus("search-status");
+    clearTextSearch();
     clearImageResults();
     setStatus("workspace-status", result?.notice || "Acervo removido.");
     await refreshCatalog();
@@ -316,6 +340,25 @@ byId("remove-form").addEventListener("submit", async (event) => {
     removeCancel.disabled = false;
   }
 });
+
+function setTextSearchBusy(busy) {
+  for (const button of [searchSubmit, generateAnswer]) {
+    if (busy) button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
+}
+
+function clearTextSearch() {
+  searchVersion++;
+  lastSearch = null;
+  byId("results-section").hidden = true;
+  byId("source-list").replaceChildren();
+  byId("answer-text").textContent = "";
+  byId("search-notices").replaceChildren();
+  setTextSearchBusy(false);
+  setStatus("search-status");
+  setStatus("search-announcement");
+}
 
 function renderResults(data) {
   const sources = Array.isArray(data?.sources) ? data.sources : [];
@@ -356,32 +399,40 @@ function renderResults(data) {
 byId("search-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const query = searchQuery.value.trim();
-  if (!query || searchSubmit.disabled) return;
+  if (!session || searchSubmit.getAttribute("aria-disabled") === "true") return;
+  if (!query) {
+    setStatus("search-status", "Digite uma pergunta ou um assunto para pesquisar.", true);
+    searchQuery.focus();
+    return;
+  }
   const options = { query, includeEnglish: byId("include-english").checked };
-  lastSearch = null;
-  byId("results-section").hidden = true;
-  searchSubmit.disabled = true;
-  setStatus("search-status", "Pesquisando nos acervos…");
+  clearTextSearch();
+  const version = searchVersion;
+  setTextSearchBusy(true);
+  setStatus("search-status", "Pesquisando nos acervos…", false, true);
   try {
     const data = await request("/api/search", { body: options });
+    if (version !== searchVersion) return;
     lastSearch = options;
     renderResults(data);
     setStatus("search-status");
+    setStatus("search-announcement", byId("results-summary").textContent + ".");
   } catch (error) {
-    if (!isAbort(error)) setStatus("search-status", error.message, true);
+    if (version === searchVersion && !isAbort(error)) setStatus("search-status", error.message, true);
   } finally {
-    searchSubmit.disabled = false;
+    if (version === searchVersion) setTextSearchBusy(false);
   }
 });
 
 generateAnswer.addEventListener("click", async () => {
-  if (!lastSearch || generateAnswer.disabled) return;
-  generateAnswer.disabled = true;
-  searchSubmit.disabled = true;
+  if (!lastSearch || generateAnswer.getAttribute("aria-disabled") === "true") return;
+  const version = searchVersion;
+  setTextSearchBusy(true);
   const hadSources = Boolean(byId("source-list").querySelector(".source"));
-  setStatus("search-status", hadSources ? "Gerando resposta no Android…" : "Tentando outra busca com a IA local…");
+  setStatus("search-status", hadSources ? "Gerando resposta no Android…" : "Tentando outra busca com a IA local…", false, true);
   try {
     const result = await request("/api/answer", { body: lastSearch });
+    if (version !== searchVersion) return;
     const focusResult = !byId("search-panel").hidden && [document.body, generateAnswer].includes(document.activeElement);
     renderResults(result);
     const hasAnswer = Boolean(textValue(result?.answer));
@@ -391,10 +442,9 @@ generateAnswer.addEventListener("click", async () => {
       : (found ? "A IA local não gerou resposta para esta consulta." : "A busca com IA não encontrou novas fontes."));
     if (hasAnswer && focusResult) byId("answer-title").focus();
   } catch (error) {
-    if (!isAbort(error)) setStatus("search-status", error.message, true);
+    if (version === searchVersion && !isAbort(error)) setStatus("search-status", error.message, true);
   } finally {
-    generateAnswer.disabled = false;
-    searchSubmit.disabled = false;
+    if (version === searchVersion) setTextSearchBusy(false);
   }
 });
 
@@ -510,7 +560,7 @@ byId("image-form").addEventListener("submit", async (event) => {
   clearImageResults();
   const version = imageSearchVersion;
   imageSubmit.setAttribute("aria-disabled", "true");
-  setStatus("image-status", "Buscando imagens nos acervos…");
+  setStatus("image-status", "Buscando imagens nos acervos…", false, true);
   try {
     const data = await request("/api/images/search", {
       body: { query, includeEnglish: byId("image-include-english").checked }
@@ -553,7 +603,7 @@ async function openImagePreview(picture, title) {
       void openArticle(source, textValue(picture.articleTitle) || "Artigo de origem");
     };
   }
-  setStatus("image-dialog-status", "Carregando imagem…");
+  setStatus("image-dialog-status", "Carregando imagem…", false, true);
   image.addEventListener("load", () => {
     if (!imageDialog.open || !image.isConnected) return;
     imagePreview.hidden = false;
@@ -603,7 +653,7 @@ async function openArticle(source, title) {
   byId("article-title").textContent = title;
   byId("article-text").textContent = "";
   clearArticleImages();
-  setStatus("article-status", "Abrindo a fonte…");
+  setStatus("article-status", "Abrindo a fonte…", false, true);
   articleDialog.showModal();
   try {
     const data = await request(archiveUrl("/api/article", source));

@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -32,7 +33,8 @@ data class ZimLibraryInfo(
     val title: String = name,
     val description: String? = null,
     val edition: String? = null,
-    val date: String? = null
+    val date: String? = null,
+    val fromNetwork: Boolean = false
 )
 
 internal class PendingLibraryCopyDeletionException :
@@ -172,45 +174,85 @@ class MultiLibraryRepository(context: Context) {
             return "Cópia já importada: " + (it.metadata.title ?: it.name)
         }
         val name = displayName(source)
-        if (!copiesDir.isDirectory && !copiesDir.mkdirs()) throw IOException("O armazenamento de acervos está indisponível.")
         val declaredSize = queryColumn(source, OpenableColumns.SIZE) { it.getLong(0) }
+        val temp = stagingFile(name, declaredSize, "pending-", ".zim")
+        try {
+            val input = resolver.openInputStream(source) ?: throw IOException("O seletor não conseguiu ler o arquivo.")
+            input.use { copyTo(it, temp, declaredSize, onProgress) }
+            return registerCopy(saved, key, name, temp, preserveOpen = false)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    internal suspend fun importNetworkCopy(
+        source: NetworkZimLocation, entry: NetworkZimEntry, onProgress: (Int?) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val host = checkNotNull(networkZimAddress(source.ip).hostAddress)
+        val key = Uri.Builder().scheme("smb").authority(host).appendPath(source.share.trim()).apply {
+            networkZimFolderParts(source.folder).forEach { appendPath(it) }
+            appendPath(entry.name)
+            entry.lastModifiedMillis?.let { appendQueryParameter("modified", it.toString()) }
+            entry.size?.let { appendQueryParameter("size", it.toString()) }
+        }.build().toString()
+        if (entry.lastModifiedMillis != null) {
+            val existing = operate { savedBooks().firstOrNull { it.uri == key && it.id in open } }
+            if (existing != null) {
+                return@withContext "Acervo já importado: " + (existing.metadata.title ?: existing.name) + "."
+            }
+        }
+        val temp = stagingFile(entry.name, entry.size, "incoming-", ".part")
+        try {
+            NetworkZimFolder.download(source, entry.name) { input, declaredSize ->
+                copyTo(input, temp, declaredSize ?: entry.size, onProgress)
+            }
+            operate { registerCopy(savedBooks(), key, entry.name, temp, preserveOpen = true) }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun stagingFile(name: String, declaredSize: Long?, prefix: String, suffix: String): File {
+        if (!copiesDir.isDirectory && !copiesDir.mkdirs() && !copiesDir.isDirectory) {
+            throw IOException("O armazenamento de acervos está indisponível.")
+        }
         if (declaredSize != null && declaredSize > (copiesDir.usableSpace - COPY_RESERVE).coerceAtLeast(0)) {
             throw IOException("Espaço insuficiente para copiar $name.")
         }
-        val temp = File.createTempFile("pending-", ".zim", copiesDir)
+        return File.createTempFile(prefix, suffix, copiesDir)
+    }
+
+    private suspend fun registerCopy(
+        saved: List<SavedBook>, key: String, name: String, temp: File, preserveOpen: Boolean
+    ): String {
+        val staged = ZimRepository.openFromFile(context, temp, name)
+        val id = try { staged.id } finally { staged.close() }
+        currentCoroutineContext().ensureActive()
+        val previous = saved.firstOrNull { it.id == id }
+        if (id in open && (previous?.copyName != null || preserveOpen)) {
+            return "Acervo já aberto: " + open.getValue(id).repo.title + "."
+        }
+        val destination = File(copiesDir, UUID.randomUUID().toString() + ".zim")
+        Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        var repo: ZimRepository? = null
+        var registered = false
         return try {
-            copyTo(source, temp, declaredSize, onProgress)
-            val staged = ZimRepository.openFromFile(context, temp, name)
-            val id = try { staged.id } finally { staged.close() }
+            repo = ZimRepository.openFromFile(context, destination, name)
             currentCoroutineContext().ensureActive()
-            val previous = saved.firstOrNull { it.id == id }
-            if (previous?.copyName != null && id in open) {
-                return "Cópia já importada: " + (previous.metadata.title ?: previous.name)
-            }
-            val destination = File(copiesDir, UUID.randomUUID().toString() + ".zim")
-            Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            var repo: ZimRepository? = null
-            var registered = false
-            try {
-                repo = ZimRepository.openFromFile(context, destination, name)
-                currentCoroutineContext().ensureActive()
-                val item = SavedBook(id, name, repo.language, key, destination.name, repo.metadata)
-                saveBooks(updated(saved, item))
-                val replaced = open.put(id, OpenBook(key, repo, persistent = true))
-                registered = true
-                publish()
-                replaced?.let { runCatching { it.repo.close() } }
-                previous?.copyName?.let(::deleteCopy)
-                previous?.takeIf { it.copyName == null }?.let { releaseAccessIfUnused(it.uri) }
-                "${repo.title}: cópia importada [${repo.language.tag}]."
-            } finally {
-                if (!registered) {
-                    repo?.let { runCatching { it.close() } }
-                    destination.delete()
-                }
-            }
+            val item = SavedBook(id, name, repo.language, key, destination.name, repo.metadata)
+            saveBooks(updated(saved, item))
+            val replaced = open.put(id, OpenBook(key, repo, persistent = true))
+            registered = true
+            publish()
+            replaced?.let { runCatching { it.repo.close() } }
+            previous?.copyName?.let(::deleteCopy)
+            previous?.takeIf { it.copyName == null }?.let { releaseAccessIfUnused(it.uri) }
+            "${repo.title}: cópia importada [${repo.language.tag}]."
         } finally {
-            temp.delete()
+            if (!registered) {
+                repo?.let { runCatching { it.close() } }
+                destination.delete()
+            }
         }
     }
 
@@ -370,7 +412,7 @@ class MultiLibraryRepository(context: Context) {
                 localCopy = book.copyName != null, available = current != null,
                 title = current?.title ?: details.title ?: cleanZimMetadata(book.name, 220) ?: "biblioteca.zim",
                 description = details.description,
-                edition = details.edition, date = details.date
+                edition = details.edition, date = details.date, fromNetwork = book.uri.startsWith("smb://")
             )
         }
         val savedIds = saved.mapTo(HashSet()) { it.id }
@@ -383,34 +425,33 @@ class MultiLibraryRepository(context: Context) {
         }
     }
 
-    private suspend fun copyTo(uri: Uri, file: File, declaredSize: Long?, onProgress: (Int?) -> Unit) {
+    private suspend fun copyTo(source: InputStream, file: File, declaredSize: Long?, onProgress: (Int?) -> Unit) {
         val knownSize = declaredSize?.takeIf { it > 0 }
         onProgress(if (knownSize == null) null else 0)
-        val input = resolver.openInputStream(uri) ?: throw IOException("O seletor não conseguiu ler o arquivo.")
-        input.use { source ->
-            FileOutputStream(file).use { sink ->
-                val magic = source.readNBytes(ZIM_MAGIC.size)
-                if (!magic.contentEquals(ZIM_MAGIC)) throw IOException("O arquivo selecionado não é um ZIM.")
-                sink.write(magic)
-                var total = magic.size.toLong()
-                var reported = 0
-                val buffer = ByteArray(1024 * 1024)
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    sink.write(buffer, 0, count)
-                    total += count
-                    if (knownSize != null) {
-                        val percent = (100.0 * total / knownSize).toInt().coerceAtMost(99)
-                        if (percent != reported) onProgress(percent)
-                        reported = percent
-                    }
-                }
-                if (knownSize != null && total != knownSize) throw IOException("O tamanho mudou durante a cópia do ZIM.")
+        FileOutputStream(file).use { sink ->
+            val magic = source.readNBytes(ZIM_MAGIC.size)
+            if (!magic.contentEquals(ZIM_MAGIC)) throw IOException("O arquivo selecionado não é um ZIM.")
+            sink.write(magic)
+            var total = magic.size.toLong()
+            var reported = 0
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
                 currentCoroutineContext().ensureActive()
-                sink.fd.sync()
+                val count = source.read(buffer)
+                if (count < 0) break
+                total += count
+                if (knownSize != null && total > knownSize) throw IOException("O tamanho mudou durante a cópia do ZIM.")
+                if (file.usableSpace < COPY_RESERVE + count) throw IOException("Espaço insuficiente para concluir a cópia do ZIM.")
+                sink.write(buffer, 0, count)
+                if (knownSize != null) {
+                    val percent = (100.0 * total / knownSize).toInt().coerceAtMost(99)
+                    if (percent != reported) onProgress(percent)
+                    reported = percent
+                }
             }
+            if (knownSize != null && total != knownSize) throw IOException("O tamanho mudou durante a cópia do ZIM.")
+            currentCoroutineContext().ensureActive()
+            sink.fd.sync()
         }
         onProgress(100)
     }
@@ -440,18 +481,20 @@ class MultiLibraryRepository(context: Context) {
 
     private fun keepAccess(uri: Uri): Boolean {
         if (uri.scheme == ContentResolver.SCHEME_FILE) return true
+        val grant = zimDocumentGrantUri(uri)
         return try {
-            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            resolver.takePersistableUriPermission(grant, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             true
         } catch (_: SecurityException) {
-            resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+            resolver.persistedUriPermissions.any { it.uri == grant && it.isReadPermission }
         }
     }
 
     private fun releaseAccessIfUnused(key: String) {
-        if (catalog.orEmpty().any { it.uri == key && it.copyName == null }) return
+        val grant = zimDocumentGrantUri(Uri.parse(key))
+        if (catalog.orEmpty().any { it.copyName == null && zimDocumentGrantUri(Uri.parse(it.uri)) == grant }) return
         runCatching {
-            resolver.releasePersistableUriPermission(Uri.parse(key), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            resolver.releasePersistableUriPermission(grant, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
@@ -461,7 +504,8 @@ class MultiLibraryRepository(context: Context) {
     private fun removeOrphanedCopies(items: List<SavedBook>) {
         val kept = items.mapNotNullTo(HashSet()) { it.copyName }
         copiesDir.listFiles()?.filter {
-            it.name !in kept && (it.name.matches(COPY_NAME) || it.name.matches(TEMP_NAME))
+            it.name !in kept && (it.name.matches(COPY_NAME) || it.name.matches(TEMP_NAME) ||
+                (it.name.matches(NETWORK_TEMP_NAME) && it.lastModified() < System.currentTimeMillis() - 86_400_000L))
         }?.forEach { it.delete() }
     }
 
@@ -471,5 +515,6 @@ class MultiLibraryRepository(context: Context) {
         val ZIM_MAGIC = byteArrayOf(0x5a, 0x49, 0x4d, 0x04)
         val COPY_NAME = Regex("[0-9a-f-]{36}\\.zim")
         val TEMP_NAME = Regex("pending-[0-9]+\\.zim")
+        val NETWORK_TEMP_NAME = Regex("incoming-[0-9]+\\.part")
     }
 }

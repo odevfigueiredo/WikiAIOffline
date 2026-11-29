@@ -59,3 +59,15 @@ O painel carrega a [ilustração WebP](../app/src/main/assets/lan/library-art.we
 - O APK ARM64 também executou por tradução de ABI no Android 16 em modo avião. Nesse teste, encontrou **Polônio** a partir da pergunta em inglês e voltou a localizar a fórmula de Bhaskara na busca de imagens.
 
 SHA-256 do APK ARM64 0.8.0: `2E9FA074F895A562BED46FB86B10CD27EC4718C1B453E84341621F6E3F3B8917`.
+
+## Importação de acervos na versão 0.9.0
+
+- **Pasta do Android.** O seletor autoriza a árvore. O catálogo guarda os URIs dos arquivos que consegue reabrir diretamente e guarda uma cópia quando o provedor do Android não permite acesso direto persistente. A busca pela pasta verifica até seis níveis de subpastas e 128 arquivos ZIM. [Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files)
+- **Pasta da rede.** O Android abre, por IPv4 privado, o compartilhamento SMB2/SMB3 informado. A lista mostra subpastas e arquivos ZIM. A importação lê por blocos e valida o arquivo antes de registrar a cópia no catálogo. As credenciais são usadas na conexão e ficam fora do catálogo. Cada cópia ocupa espaço no Android. [SMBJ](https://github.com/hierynomus/smbj)
+- **Build.** As compilações x86_64 e ARM64 passaram nos 17 testes JUnit. O Android Lint informou zero erros e 29 avisos. O APK ARM64 passou nas verificações de assinatura, alinhamento e integridade do modelo integrado.
+- **Importação integrada.** No emulador Android 16, uma seleção no seletor do sistema abriu dois ZIMs da mesma pasta e de uma subpasta. Em um compartilhamento SMB2 de teste, o app listou a raiz, abriu a subpasta e importou dois ZIMs, um como convidado e outro com credenciais e sessão assinada.
+- **Leitura offline.** Após desligar o servidor, reiniciar o aplicativo e colocar o Android em modo avião, a consulta a ciclovias encontrou e abriu a fonte do ZIM importado por SMB. O APK ARM64 passou na mesma consulta por tradução de ABI no emulador.
+- **Painel web.** A regressão em Edge com uma API de teste cobriu pareamento, catálogo, pesquisa, resposta com fonte, remoção, saída e expiração da sessão. A interface foi testada nas larguras de 320, 390 e 1280 px.
+- **Painel integrado.** O catálogo retornou os dois acervos SMB com o tipo de origem de rede. A pesquisa e o artigo de Bhaskara ficaram sem os marcadores de objeto observados na 0.8.0. As duas imagens continuaram acessíveis pelo artigo.
+
+SHA-256 do APK ARM64 0.9.0: `a78fb542016e9a5d0262092e3a65dc1786c6487a8e41fc682caf2c0bc9101dfc`.

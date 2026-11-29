@@ -72,6 +72,8 @@ class WikiViewModel(application: Application) : AndroidViewModel(application) {
         private set
     internal var libraryNotices by mutableStateOf(emptyList<String>())
         private set
+    internal var importSummary by mutableStateOf<String?>(null)
+        private set
     internal var notice by mutableStateOf<String?>(null)
         private set
     internal var modelName by mutableStateOf<String?>(null)
@@ -208,26 +210,70 @@ class WikiViewModel(application: Application) : AndroidViewModel(application) {
     internal fun addLibraries(uris: List<Uri>) {
         if (uris.isEmpty()) return
         start(WikiOperation("Abrindo arquivos ZIM")) {
-            libraryNotices = emptyList()
-            val chosen = uris.distinct()
-            chosen.forEachIndexed { index, uri ->
-                operation = WikiOperation("Abrindo ZIM ${index + 1} de ${chosen.size}")
-                val key = Any().also { progressKey = it }
-                val availableBefore = libraries.filter { it.available }.mapTo(HashSet()) { it.id }
-                try {
-                    zim.openOrCopy(uri) { progress ->
-                        reportProgress(key, "Copiando ZIM ${index + 1} de ${chosen.size}", progress)
-                    }
-                    libraries = zim.libraries()
-                    libraries.lastOrNull { it.available && it.id !in availableBefore }?.let {
-                        recentLibraryId = it.id
-                    }
-                } catch (e: Exception) {
-                    libraryNotices = libraryNotices + "ZIM ${index + 1}. ${e.details()}"
-                }
+            importBatch(uris.distinct(), transferLabel = "Copiando ZIM") { uri, progress ->
+                zim.openOrCopy(uri, progress)
             }
-            notice = libraryNotices.firstOrNull()
         }
+    }
+
+    internal fun addFolder(tree: Uri) = start(WikiOperation("Procurando ZIMs na pasta")) {
+        importSummary = null
+        libraryNotices = emptyList()
+        val documents = findZimDocuments(getApplication<Application>(), tree)
+        if (documents.isEmpty()) {
+            importSummary = "Nenhum arquivo .zim encontrado nessa pasta."
+        } else {
+            importBatch(documents, transferLabel = "Copiando ZIM") { uri, progress ->
+                zim.openOrCopy(uri, progress)
+            }
+        }
+    }
+
+    internal fun addNetworkLibraries(location: NetworkZimLocation, entries: List<NetworkZimEntry>) {
+        val files = entries.filterNot { it.isDirectory }.distinctBy { it.name }
+        if (files.isEmpty()) return
+        start(WikiOperation("Importando ZIMs da rede")) {
+            importBatch(files, transferLabel = "Transferindo da rede") { entry, progress ->
+                zim.importNetworkCopy(location, entry, progress)
+            }
+        }
+    }
+
+    private suspend fun <T> importBatch(
+        items: List<T>, transferLabel: String, import: suspend (T, (Int?) -> Unit) -> Unit
+    ) {
+        libraryNotices = emptyList()
+        importSummary = null
+        var added = 0
+        var alreadyOpen = 0
+        items.forEachIndexed { index, item ->
+            val position = "${index + 1} de ${items.size}"
+            operation = WikiOperation("Abrindo ZIM $position")
+            val key = Any().also { progressKey = it }
+            val availableBefore = libraries.filter { it.available }.mapTo(HashSet()) { it.id }
+            try {
+                import(item) { progress -> reportProgress(key, "$transferLabel · $position", progress) }
+                libraries = zim.libraries()
+                val opened = libraries.lastOrNull { it.available && it.id !in availableBefore }
+                if (opened == null) {
+                    alreadyOpen++
+                } else {
+                    recentLibraryId = opened.id
+                    added++
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                libraryNotices = libraryNotices + "ZIM ${index + 1}. ${error.details()}"
+            }
+        }
+        val report = buildList {
+            if (added > 0) add(if (added == 1) "1 acervo adicionado" else "$added acervos adicionados")
+            if (alreadyOpen > 0) add("$alreadyOpen já abertos")
+            if (libraryNotices.isNotEmpty()) add("${libraryNotices.size} com falha")
+        }
+        importSummary = report.joinToString(" · ")
+        notice = libraryNotices.firstOrNull()
     }
 
     internal fun removeLibrary(id: String) = start(WikiOperation("Removendo ZIM", cancellable = false)) {

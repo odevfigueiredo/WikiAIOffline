@@ -4,14 +4,14 @@
   <p><strong>Consulte acervos ZIM em português e inglês e obtenha respostas com inteligência artificial executada diretamente no Android.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Status-Em_desenvolvimento-2563EB?style=for-the-badge" alt="Projeto em desenvolvimento" />
-    <img src="https://img.shields.io/badge/Vers%C3%A3o-0.8.0-0D9488?style=for-the-badge" alt="Versão 0.8.0" />
+    <img src="https://img.shields.io/badge/Vers%C3%A3o-0.9.0-0D9488?style=for-the-badge" alt="Versão 0.9.0" />
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 13 ou superior" />
     <img src="https://img.shields.io/badge/Arquitetura-ARM64-2563EB?style=for-the-badge" alt="Arquitetura ARM64" />
     <img src="https://img.shields.io/badge/IA-No_dispositivo-0F766E?style=for-the-badge" alt="Inteligência artificial no dispositivo" />
     <img src="https://img.shields.io/badge/Acervo-ZIM_local-111827?style=for-the-badge" alt="Acervo ZIM local" />
   </p>
   <p>
-    <a href="https://github.com/odevfigueiredo/WikiAIOffline/actions/workflows/build-apk.yml">APK de teste</a> ·
+    <a href="https://github.com/odevfigueiredo/WikiAIOffline/releases/tag/v0.9.0">Baixar APK</a> ·
     <a href="./INSTRUCOES_PTBR.txt">Guia rápido</a> ·
     <a href="#-galeria">Galeria</a> ·
     <a href="./docs/ACESSO_LOCAL.md">Pesquisa e validação</a>
@@ -26,7 +26,7 @@ O **WikiAI Offline** é um aplicativo Android para pesquisar conteúdos de arqui
 
 O APK para **ARM64** inclui o modelo multilíngue **LFM2.5 350M**. Instale o aplicativo, abra um arquivo ZIM e pesquise. O modelo já está pronto para uso e é carregado na primeira consulta que precisa de geração.
 
-O mesmo acervo e a IA ficam disponíveis em um painel para outros dispositivos na rede local. A versão **0.8.0** acrescenta busca de imagens nos ZIMs e procura automaticamente por termos em português ao consultar em inglês.
+O mesmo acervo e a IA ficam disponíveis em um painel para outros dispositivos na rede local. Na versão **0.9.0**, é possível adicionar acervos arquivo por arquivo, em lote a partir de uma pasta do Android ou de um compartilhamento de rede SMB.
 
 > A utilização dos acervos e do modelo é local. A obtenção inicial dos arquivos ZIM e das dependências de compilação pode exigir acesso à internet.
 
@@ -35,6 +35,7 @@ O mesmo acervo e a IA ficam disponíveis em um painel para outros dispositivos n
 ## ✨ Funcionalidades
 
 - **Leitura de acervos ZIM** com título e descrição quando esses dados estão no arquivo.
+- **Importação em lote** pelo seletor de pastas do Android e de compartilhamentos SMB em computadores e NAS.
 - **Busca local** por títulos e palavras-chave. A busca por título continua disponível em acervos sem índice de texto completo.
 - **IA integrada:** geração de respostas curtas usando o modelo **LFM2.5 350M** incluído no APK.
 - **Carregamento sob demanda:** o modelo é carregado na primeira consulta que precisa de geração.
@@ -68,22 +69,21 @@ O mesmo acervo e a IA ficam disponíveis em um painel para outros dispositivos n
 
 ### 1. Instale o aplicativo
 
-Instale o APK em um smartphone ou tablet **ARM64** com **Android 13 ou superior**. O pacote `offline` de teste tem cerca de **308 MB** e já incorpora o modelo de linguagem para a geração local.
+Baixe o APK de teste da release **0.9.0** e instale-o em um smartphone ou tablet **ARM64** com **Android 13 ou superior**. O pacote tem cerca de **315 MB** e já inclui o modelo de IA. [Release no GitHub](https://github.com/odevfigueiredo/WikiAIOffline/releases/tag/v0.9.0)
 
-Quando o build da versão 0.8.0 estiver disponível no GitHub Actions, siga os passos abaixo. A seção **Compilação** mostra como gerar o APK localmente.
+### 2. Adicione acervos ZIM
 
-1. Entre na sua conta do GitHub e abra uma execução da versão 0.8.0 concluída com sucesso. [GitHub Actions do WikiAI Offline](https://github.com/odevfigueiredo/WikiAIOffline/actions/workflows/build-apk.yml)
-2. Em **Artifacts**, baixe `wikiai-offline-v0.8.0-arm64-debug-apk` e extraia o APK.
-3. Transfira o APK para o aparelho e instale-o.
+Abra **Adicionar acervos** ou toque no ícone **Gerenciar acervo**. Escolha como abrir sua coleção. [Catálogo de acervos do Kiwix](https://library.kiwix.org/)
 
-O GitHub Actions mantém esse artefato por **14 dias**. A seção de compilação explica como gerar uma cópia local.
+| Opção | Como usar |
+| --- | --- |
+| **Arquivos ZIM** | Escolha um ou mais arquivos pelo seletor do Android. |
+| **Pasta do Android** | Escolha uma pasta pelo seletor. A pesquisa inclui até 128 ZIMs e seis níveis de subpastas. Para acervos maiores, escolha uma subpasta. |
+| **Pasta da rede** | Digite o IPv4 privado do computador ou NAS, como 192.168.1.20, e o nome do compartilhamento, como Acervos. A subpasta é opcional. Abra a pasta, navegue pelas subpastas e selecione todos os arquivos da pasta atual ou só os que quiser importar. |
 
-### 2. Adicione uma biblioteca ZIM
+Na opção de rede, o servidor precisa oferecer **SMB2 ou SMB3 na porta TCP 445**. Use acesso de convidado se estiver habilitado no servidor ou informe usuário, senha e, se necessário, domínio. As credenciais são usadas durante a conexão. Os ZIMs são copiados para o Android, usam espaço no aparelho e ficam disponíveis quando o servidor ou o Wi-Fi estiver desligado. Para obter uma edição nova, importe o arquivo atualizado.
 
-1. Transfira um arquivo `.zim` para o aparelho ou obtenha um acervo no [catálogo do Kiwix](https://library.kiwix.org/).
-2. No WikiAI Offline, toque em **Abrir arquivo ZIM**.
-3. Selecione o arquivo pelo seletor do Android.
-4. Confira o título e a descrição quando estiverem no ZIM. Se faltar o título, o aplicativo exibe o nome do arquivo. Quando o Android exigir uma cópia, o progresso aparece na interface. A cópia ocupa espaço adicional no aparelho.
+O catálogo usa o título e a descrição do ZIM quando disponíveis. Se faltar o título, o aplicativo mostra o nome do arquivo.
 
 > Arquivos disponíveis apenas na área privada de outro aplicativo precisam ser disponibilizados pelo seletor de arquivos do Android antes de serem abertos no WikiAI Offline.
 
@@ -103,7 +103,7 @@ Para buscar imagens, abra **Imagens**, digite o assunto e toque em **Buscar imag
 1. Conecte o Android e o dispositivo cliente à mesma rede privada, como o Wi-Fi doméstico. O Android também aceita Ethernet com endereço IPv4 privado.
 2. Toque no ícone **Acesso pela rede** no WikiAI Offline e em **Ativar acesso local**.
 3. No outro dispositivo, leia o QR ou digite o endereço `http://` exibido. Informe o código de oito dígitos em até cinco minutos.
-4. No navegador, use **Pesquisar** para ver as fontes e **Gerar resposta com IA** quando quiser uma síntese. Abra uma fonte para conferir o texto. Na lista de acervos, use a remoção para desvincular um ZIM do catálogo. Para incluir um acervo, use o seletor de arquivos no Android.
+4. No navegador, use **Pesquisar** para ver as fontes e **Gerar resposta com IA** quando quiser uma síntese. Abra uma fonte para conferir o texto. Na lista de acervos, use a remoção para desvincular um ZIM do catálogo. Para incluir acervos, use **Adicionar acervos** no Android.
 5. Mantenha o WikiAI Offline visível no Android. **Sair** encerra a sessão no navegador. No Android, **Encerrar acesso local** fecha o painel para todos os navegadores e **Gerar código e desconectar navegadores** revoga as sessões para permitir um novo pareamento.
 
 > O painel usa HTTP na rede local. Ative apenas em uma rede privada de confiança. Se a página não abrir, confira o endereço completo e se a rede permite comunicação entre os dispositivos.
@@ -115,6 +115,21 @@ Em **Acervo offline → Opções avançadas**, é possível trocar ou remover um
 ---
 
 ## 📸 Galeria
+
+### Adicionar acervos na versão 0.9.0
+
+<table>
+  <tr>
+    <td align="center" width="50%"><strong>Opções de importação</strong></td>
+    <td align="center" width="50%"><strong>Pasta compartilhada</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><img width="330" src="docs/screenshots/android-adicionar-acervos.webp" alt="Tela do Android com as opções Arquivos ZIM, Pasta do Android e Pasta da rede" /></td>
+    <td align="center"><img width="330" src="docs/screenshots/android-pasta-rede.png" alt="Lista de subpastas e arquivos ZIM de um compartilhamento SMB de teste" /></td>
+  </tr>
+</table>
+
+### Painel e Android na versão 0.7.0
 
 Capturas do APK 0.7.0 em execução no Android e do painel conectado pelo navegador. O acervo de teste contém material sobre fotossíntese.
 
@@ -215,7 +230,7 @@ bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleOfflineDebug
 O resultado ARM64 da compilação de depuração é salvo em:
 
 ```text
-app/build/outputs/apk/offline/WikiAI-Offline-v0.8.0-arm64-v8a-debug.apk
+app/build/outputs/apk/offline/WikiAI-Offline-v0.9.0-arm64-v8a-debug.apk
 ```
 
 Para compilar para um emulador **x86_64**, acrescente o parâmetro `-PwikiAbis=x86_64` ao comando Gradle.
@@ -236,7 +251,7 @@ O processo de build verifica o **tamanho** e o **SHA-256** do modelo informado. 
 
 ## 🧪 Testes e qualidade
 
-Os cenários exercitados no Android e no navegador estão no relatório de acesso local. [Validação da versão 0.8.0](docs/ACESSO_LOCAL.md#busca-de-imagens-na-versão-080) · [Validação da versão 0.7.0](docs/ACESSO_LOCAL.md#validação) · [Validação da versão 0.6.0](TEST_REPORT.txt)
+Os cenários exercitados no Android e no navegador estão no relatório de acesso local. [Validação da versão 0.9.0](docs/ACESSO_LOCAL.md#importação-de-acervos-na-versão-090) · [Validação da versão 0.8.0](docs/ACESSO_LOCAL.md#busca-de-imagens-na-versão-080) · [Validação da versão 0.7.0](docs/ACESSO_LOCAL.md#validação) · [Validação da versão 0.6.0](TEST_REPORT.txt)
 
 O projeto disponibiliza testes Kotlin e tarefas de verificação pelo Gradle:
 

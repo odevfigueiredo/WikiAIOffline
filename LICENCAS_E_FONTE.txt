@@ -17,6 +17,8 @@ WIKIAI OFFLINE | COMPONENTES DE TERCEIROS
 - jsoup 1.21.2, sob licença MIT. https://jsoup.org/license
 - AndroidSVG 1.4, sob licença Apache 2.0.
   https://github.com/BigBadaboom/androidsvg/blob/master/LICENSE
+- SMBJ 0.14.0, sob licença Apache 2.0.
+  https://github.com/hierynomus/smbj/blob/master/LICENSE
 - Dicionário inglês–português WikDict, por Karl Bartel, extraído do
   Wikcionário via DBnary. O TSV derivado é distribuído sob CC BY-SA 4.0.
   O APK inclui a atribuição e as alterações em

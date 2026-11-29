@@ -526,7 +526,8 @@ internal class ZimRepository private constructor(
 
         private fun articleText(html: String): String =
             Html.fromHtml(html.replace(extraMarkup, " "), Html.FROM_HTML_MODE_LEGACY)
-                .toString().replace(excessSpace, " ").replace(excessBlankLines, "\n\n").trim()
+                .toString().replace("\uFFFC", "\n\n").replace(excessSpace, " ")
+                .replace(excessBlankLines, "\n\n").trim()
 
         private fun extractExcerpt(queries: List<String>, text: String): String {
             val paragraphs = text.split("\n\n").asSequence().map(String::trim)

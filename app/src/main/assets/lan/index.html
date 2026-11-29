@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a1420">
+  <meta name="theme-color" content="#09131e">
   <meta name="color-scheme" content="dark">
   <title>WikiAI Offline | Acesso local</title>
   <link rel="stylesheet" href="/app.css">
@@ -19,10 +19,6 @@
     </div>
     <main class="pair-main">
       <div class="pair-card">
-        <div class="mobile-brand brand">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span>WikiAI <span class="brand-offline">Offline</span></span>
-        </div>
         <h1 id="pair-title">Conecte ao WikiAI Offline</h1>
         <p>No Android, abra <strong>Acesso pela rede</strong>, toque em <strong>Ativar acesso local</strong> e digite aqui o código de oito dígitos.</p>
         <form id="pair-form" class="pair-form">
@@ -38,6 +34,7 @@
   </section>
 
   <div id="workspace" class="workspace" hidden>
+    <a class="skip-link" href="#workspace-main">Ir para o conteúdo</a>
     <aside class="sidebar">
       <div class="brand sidebar-brand">
         <span class="brand-mark" aria-hidden="true"></span>
@@ -45,13 +42,13 @@
       </div>
       <nav class="navigation" aria-label="Painel local">
         <button type="button" class="nav-button" data-panel="library" aria-controls="library-panel" aria-current="page">
-          <span class="icon icon-library" aria-hidden="true"></span> Biblioteca
+          <span class="icon icon-library" aria-hidden="true"></span><span>Biblioteca</span>
         </button>
         <button type="button" class="nav-button" data-panel="search" aria-controls="search-panel">
-          <span class="icon icon-search" aria-hidden="true"></span> Pesquisa
+          <span class="icon icon-search" aria-hidden="true"></span><span>Pesquisa</span>
         </button>
         <button type="button" class="nav-button" data-panel="images" aria-controls="images-panel">
-          <span class="icon icon-image" aria-hidden="true"></span> Imagens
+          <span class="icon icon-image" aria-hidden="true"></span><span>Imagens</span>
         </button>
       </nav>
       <div class="sidebar-end">
@@ -66,30 +63,43 @@
         <div class="library-hero">
           <div class="hero-content">
             <h1 id="library-title" tabindex="-1">Biblioteca offline</h1>
-            <p>Consulte os acervos do seu Android e abra as fontes em qualquer dispositivo conectado a esta rede.</p>
-            <button type="button" class="button button-primary" data-panel="search">Pesquisar no acervo <span aria-hidden="true">→</span></button>
+            <p>Pesquise artigos, faça perguntas à IA local ou explore imagens dos acervos no seu Android.</p>
+            <div class="hero-actions">
+              <button type="button" class="button button-primary" data-panel="search">Pesquisar no acervo <span aria-hidden="true">→</span></button>
+              <button type="button" class="button button-secondary" data-panel="images"><span class="icon icon-image" aria-hidden="true"></span>Explorar imagens</button>
+            </div>
           </div>
         </div>
         <section class="library-section" aria-labelledby="catalog-heading">
           <div class="section-heading">
             <div>
               <h2 id="catalog-heading">Acervos ZIM</h2>
-              <p id="catalog-summary">Carregando acervos…</p>
+              <p>Adicione arquivos ZIM pelo aplicativo Android.</p>
             </div>
-            <button type="button" id="refresh-catalog" class="button button-secondary">Atualizar</button>
+            <button type="button" id="refresh-catalog" class="button button-secondary"><span class="icon icon-refresh" aria-hidden="true"></span>Atualizar</button>
+          </div>
+          <div class="catalog-toolbar">
+            <p id="catalog-summary" class="catalog-summary" role="status">Carregando acervos…</p>
+            <label id="catalog-filter-field" class="catalog-filter" hidden>
+              <span class="visually-hidden">Filtrar acervos</span>
+              <span class="icon icon-search" aria-hidden="true"></span>
+              <input id="catalog-filter" type="search" placeholder="Filtrar acervos" autocomplete="off">
+            </label>
           </div>
           <p id="catalog-status" class="status" role="status"></p>
           <div id="catalog" class="catalog-grid" aria-busy="true"></div>
-          <p class="catalog-tip">Adicione novos arquivos ZIM pelo aplicativo Android.</p>
         </section>
       </section>
 
       <section id="search-panel" aria-labelledby="search-title" hidden>
         <div class="search-intro">
-          <h1 id="search-title" tabindex="-1">Pesquisar no acervo</h1>
-          <p>Encontre trechos nos ZIMs e consulte o artigo de origem.</p>
+          <span class="panel-icon" aria-hidden="true"><span class="icon icon-search"></span></span>
+          <div>
+            <h1 id="search-title">Pesquisar no acervo</h1>
+            <p>Encontre artigos e gere uma resposta com a IA local a partir das fontes.</p>
+          </div>
         </div>
-        <form id="search-form" class="search-form">
+        <form id="search-form" class="search-form" role="search" aria-labelledby="search-title">
           <label for="search-query">Pergunta ou assunto</label>
           <div class="search-input-row">
             <input id="search-query" name="query" type="search" placeholder="Ex.: como funciona a fotossíntese?"
@@ -99,6 +109,7 @@
           <label class="checkbox"><input id="include-english" name="include-english" type="checkbox" checked> Incluir acervos em inglês</label>
         </form>
         <p id="search-status" class="status search-status" role="status"></p>
+        <p id="search-announcement" class="visually-hidden" role="status"></p>
 
         <section id="results-section" class="results-section" aria-labelledby="results-title" hidden>
           <div class="section-heading results-heading">
@@ -119,10 +130,13 @@
 
       <section id="images-panel" aria-labelledby="images-title" hidden>
         <div class="search-intro">
-          <h1 id="images-title">Buscar imagens</h1>
-          <p>Encontre imagens nos acervos ZIM e consulte o artigo de origem.</p>
+          <span class="panel-icon" aria-hidden="true"><span class="icon icon-image"></span></span>
+          <div>
+            <h1 id="images-title">Buscar imagens</h1>
+            <p>Encontre imagens nos acervos ZIM e consulte o artigo de origem.</p>
+          </div>
         </div>
-        <form id="image-form" class="search-form">
+        <form id="image-form" class="search-form" role="search" aria-labelledby="images-title">
           <label for="image-query">Assunto da imagem</label>
           <div class="search-input-row">
             <input id="image-query" name="query" type="search" placeholder="Ex.: mandacaru"

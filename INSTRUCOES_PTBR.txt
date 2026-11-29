@@ -1,9 +1,14 @@
-WIKIAI OFFLINE 0.8.0 | INSTRUÇÕES
+WIKIAI OFFLINE 0.9.0 | INSTRUÇÕES
 
 1. Instale o APK ARM64 em um aparelho com Android 13 ou superior.
-2. Toque em Abrir arquivo ZIM. Selecione um ZIM da Wikipédia ou de outro
-   acervo compatível que já esteja no aparelho. Se o Android exigir,
-   o aplicativo fará uma cópia e mostrará o progresso.
+2. Toque em Adicionar acervos ou em Gerenciar acervo. Escolha uma opção.
+   - Arquivos ZIM abre um ou mais arquivos.
+   - Pasta do Android importa os ZIMs da pasta e de até seis níveis
+     de subpastas, com limite de 128 arquivos por seleção.
+   - Pasta da rede pede o IPv4 privado e o nome do compartilhamento SMB.
+     Navegue pelas subpastas e escolha os arquivos da pasta atual. Use
+     SMB2 ou SMB3 na porta 445 e informe credenciais se o servidor pedir.
+     A transferência cria uma cópia que o app pode pesquisar offline.
 3. Confira o título e a descrição do acervo. Se esses dados não estiverem
    no ZIM, o app usa o nome do arquivo para identificar o acervo.
 4. Faça uma pergunta em português ou inglês. A busca mostra os trechos e a IA que
@@ -23,7 +28,7 @@ PAINEL EM OUTRO DISPOSITIVO
 2. Leia o QR ou digite o endereço no navegador. Informe o código de oito
    dígitos antes de ele expirar. Mantenha o WikiAI visível no Android.
 3. Pesquise, abra as fontes e gerencie o catálogo no navegador. Para
-   adicionar um ZIM, use o seletor de arquivos no Android.
+   adicionar um ZIM, abra Gerenciar acervo no Android.
 4. Encerre o acesso local ao terminar. Como o painel usa HTTP, use-o em
    uma rede privada de confiança.
 
