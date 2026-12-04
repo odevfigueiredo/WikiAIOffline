@@ -18,6 +18,8 @@
   </p>
 </div>
 
+[![Compilar e testar WikiAI Offline](https://github.com/odevfigueiredo/WikiAIOffline/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/odevfigueiredo/WikiAIOffline/actions/workflows/build-apk.yml)
+
 ---
 
 ## 📖 Sobre
