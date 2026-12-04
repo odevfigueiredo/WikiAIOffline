@@ -57,3 +57,18 @@ COBERTURA
   exigem medição no aparelho de uso.
 - A associação ao trecho permite conferir a resposta. Perguntas abertas
   ainda podem resultar em omissões ou detalhes além do texto original.
+
+
+ATUALIZAÇÃO DOCUMENTAL — 04/12/2026
+O relatório acima é histórico da 0.6.0; o README atual anuncia 0.9.0.
+A execução GitHub Actions 46279782759 (29/11/2026) terminou com sucesso:
+https://github.com/odevfigueiredo/WikiAIOffline/actions/runs/46279782759
+O sucesso do workflow não comprova testes físicos, qualidade de todas as respostas ou desempenho de acervos reais.
+
+Checklist para validar a 0.9.0 antes de nova entrega:
+- medir carga fria/quente, RAM, latência, temperatura e bateria com acervos sintéticos e grandes acervos autorizados;
+- avaliar respostas contra trechos de fonte, inclusive perguntas sem resposta e fontes contraditórias;
+- testar SMB e painel local: autenticação, limites, perda de rede, encerramento de sessão e ausência de credenciais em logs;
+- revisar licença e obrigações do libkiwix, pesos do modelo e dicionário antes de distribuir;
+- documentar aparelho, ABI, versão, commit, condições, métricas e falhas, sem extrapolar resultados de emulador.
+Não foram medidos novos resultados físicos nesta revisão.
