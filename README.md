@@ -277,7 +277,7 @@ bash tests/executar_tests_linux_mac.sh
 
 ### GitHub Actions
 
-O workflow prepara o ambiente Android, executa os testes e o Lint e disponibiliza o APK ARM64 assinado para teste. [Configuração do workflow](.github/workflows/build-apk.yml)
+O CI executa os testes, o Lint e a compilação ARM64. Para baixar o APK de teste assinado, abra **Actions → Compilar e testar WikiAI Offline → Run workflow**. A execução manual disponibiliza o APK em **Artifacts** por 2 dias. [Configuração do workflow](.github/workflows/build-apk.yml)
 
 > A compilação em CI requer acesso à internet para obter o SDK, as dependências e o arquivo do modelo. A possibilidade de uso offline refere-se ao aplicativo instalado e aos acervos armazenados no dispositivo.
 
